@@ -1,0 +1,100 @@
+version: "3.9"
+
+services:
+
+  nats:
+    image: nats:latest
+    container_name: nats
+    command:
+      - "--config"
+      - "/etc/nats/nats-server.conf"
+      - "-js"
+      - "--http_port"
+      - "8222"
+    expose:
+      - "4222"
+      - "8222"
+    environment:
+      NATS_USER:     ${NATS_USER}
+      NATS_PASSWORD: ${NATS_PASSWORD}
+    volumes:
+      - ./nats-server.conf:/etc/nats/nats-server.conf:ro
+      - nats-data:/data/jetstream
+    networks:
+      - internal-net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8222/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-service:
+    build:
+      context: ./user-service
+      target: production
+    container_name: user-service
+    image: trams/user-service:latest
+    expose:
+      - "4001"
+    env_file:
+      - .env
+      - ./user-service/.env
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - internal-net
+      - gateway-net
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./notification-service
+      target: production
+    container_name: notification-service
+    image: trams/notification-service:latest
+    expose:
+      - "4002"
+    env_file:
+      - .env
+      - ./notification-service/.env
+    depends_on:
+      nats:
+        condition: service_healthy
+    networks:
+      - internal-net
+      - gateway-net
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      target: production
+    container_name: api-gateway
+    image: trams/api-gateway:latest
+    ports:
+      - "${API_GATEWAY_PORT:-4000}:4000"
+    env_file:
+      - .env
+      - ./api-gateway/.env
+    depends_on:
+      user-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    networks:
+      - gateway-net
+    restart: unless-stopped
+
+networks:
+  internal-net:
+    driver: bridge
+    internal: true
+  gateway-net:
+    driver: bridge
+
+volumes:
+  nats-data:
+    driver: local

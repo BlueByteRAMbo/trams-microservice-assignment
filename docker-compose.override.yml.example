@@ -1,0 +1,55 @@
+# =============================================================================
+# docker-compose.override.yml.example
+#
+# LOCAL DEVELOPMENT CONVENIENCES — copy to docker-compose.override.yml.
+# Docker Compose automatically merges this file with docker-compose.yml.
+#
+# What this adds:
+#   • Volume mounts for live TypeScript source (requires ts-node-dev in dev mode)
+#   • Published host ports for nats + downstream services (handy for direct curl)
+#   • Debug-friendly environment tweaks (verbose logs, relaxed timeouts)
+#
+# IMPORTANT: Never commit docker-compose.override.yml — it's in .gitignore.
+# The base docker-compose.yml must stay production-clean.
+#
+# To use:
+#   cp docker-compose.override.yml.example docker-compose.override.yml
+#   docker compose up --build
+# =============================================================================
+
+version: "3.9"
+
+services:
+
+  # ── NATS monitoring exposed for local debugging ──────────────────────────────
+  nats:
+    ports:
+      - "4222:4222"   # expose NATS client port to host (use nats CLI / test scripts)
+      - "8222:8222"   # expose monitoring UI → http://localhost:8222
+
+  # ── user-service dev mode ─────────────────────────────────────────────────────
+  user-service:
+    ports:
+      - "4001:4001"   # expose to host for direct curl / Postman testing
+    volumes:
+      - ./user-service/src:/app/src:ro   # mount source for faster iteration
+    environment:
+      NODE_ENV: development
+
+  # ── notification-service dev mode ─────────────────────────────────────────────
+  notification-service:
+    ports:
+      - "4002:4002"
+    volumes:
+      - ./notification-service/src:/app/src:ro
+    environment:
+      NODE_ENV: development
+
+  # ── api-gateway dev mode ──────────────────────────────────────────────────────
+  api-gateway:
+    volumes:
+      - ./api-gateway/src:/app/src:ro
+    environment:
+      NODE_ENV:              development
+      DOWNSTREAM_TIMEOUT_MS: "10000"   # relaxed timeout for slow local starts
+      RATE_LIMIT_MAX_REQUESTS: "1000"  # high limit so manual testing isn't blocked
