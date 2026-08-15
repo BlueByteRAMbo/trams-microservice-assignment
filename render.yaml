@@ -1,0 +1,17 @@
+services:
+  # ── All-in-One Microservices Web Service (100% Free - No Card Required) ──
+  - type: web
+    name: trams-microservices
+    runtime: docker
+    plan: free
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ALLOWED_ORIGINS
+        value: "*"
+      - key: DOWNSTREAM_TIMEOUT_MS
+        value: "5000"
